@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {forwardOptIn} from '../netlify/functions/vwp-drip.mjs';
+let calls=0,body;
+const env={HUBSPOT_PORTAL_ID:'123',HUBSPOT_FORM_ID:'12345678-1234-1234-1234-123456789012',HUBSPOT_ACCESS_TOKEN:'test-token',HUBSPOT_SUBSCRIPTION_TYPE_ID:'12345'};
+const send=async (url,opts)=>{calls++;body=JSON.parse(opts.body);return {ok:true,status:200}};
+const data={source:'vwp-personalized-rent-buy',contact_consent:'yes',drip_opt_in:'yes',email:'sample@example.com',firstname:'Sample',lastname:'Person',monthly_rent:'2000'};
+assert.equal((await forwardOptIn({...data,drip_opt_in:'no'},env,send)).status,'ignored');
+assert.equal((await forwardOptIn({...data,contact_consent:'no'},env,send)).status,'ignored');
+assert.equal((await forwardOptIn({...data,email:'notvalid'},env,send)).status,'invalid');
+assert.equal((await forwardOptIn(data,{},send)).status,'not-configured');
+assert.equal(calls,0);
+assert.equal((await forwardOptIn(data,env,send)).status,'forwarded');
+assert.equal(calls,1);assert.equal(body.legalConsentOptions.consent.communications[0].value,true);
+assert.equal(body.fields.some(f=>f.name==='monthly_rent'),false);
+await assert.rejects(()=>forwardOptIn(data,env,async()=>({ok:false,status:429})),/HTTP 429/);
+console.log('All consent, missing configuration, validation, success and failure tests passed (mock only).');
